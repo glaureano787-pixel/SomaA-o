@@ -1,11 +1,9 @@
 import html
-import json
 import re
 import time
 from datetime import datetime
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 # 1. Configuração da Página
 st.set_page_config(
@@ -38,6 +36,46 @@ st.markdown(
         border-radius: 14px !important;
         box-shadow: 0 12px 28px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
+    .brand-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 14px;
+    }
+    .brand-icon {
+        width: 50px;
+        height: 50px;
+        filter: drop-shadow(0 6px 14px rgba(59, 130, 246, 0.45));
+        transition: transform 0.25s ease;
+    }
+    .brand-icon:hover {
+        transform: rotate(12deg) scale(1.05);
+    }
+    .brand-title {
+        font-size: 2.2rem;
+        font-weight: 800;
+        color: white;
+        line-height: 1;
+        margin: 0;
+        text-shadow: 0 4px 18px rgba(59, 130, 246, 0.35);
+    }
+    .brand-subtitle { font-size: 0.85rem; color: #94a3b8; margin: 4px 0 0 0; }
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .kpi-card {
+        background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid #334155;
+        border-top: 1px solid #475569;
+        border-radius: 10px;
+        padding: 10px 12px;
+        box-shadow: 0 6px 14px rgba(2, 6, 23, 0.4);
+    }
+    .kpi-label { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 1.15rem; font-weight: 800; color: #f8fafc; margin-top: 2px; }
     .lote-item {
         background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
         padding: 10px 14px;
@@ -67,15 +105,6 @@ st.markdown(
         transform: translateY(-2px);
         box-shadow: 0 10px 22px rgba(59, 130, 246, 0.45);
     }
-    .brand-title {
-        font-size: 2.2rem;
-        font-weight: 800;
-        color: white;
-        line-height: 1;
-        margin: 0;
-        text-shadow: 0 4px 18px rgba(59, 130, 246, 0.35);
-    }
-    .brand-subtitle { font-size: 0.85rem; color: #94a3b8; margin: 0 0 16px 0; }
     .resultado-balao {
         background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
         padding: 15px;
@@ -93,6 +122,14 @@ st.markdown(
         margin-bottom: 10px;
         border: 1px solid #f87171;
         box-shadow: 0 8px 20px rgba(127, 29, 29, 0.35);
+    }
+    .empty-state {
+        border: 1px dashed #334155;
+        border-radius: 12px;
+        padding: 28px 20px;
+        text-align: center;
+        color: #64748b;
+        background: rgba(15, 23, 42, 0.45);
     }
     </style>
     """,
@@ -188,174 +225,34 @@ def extrair_pesos(texto: str) -> tuple[list[int], list[str]]:
     return pesos, decimais
 
 
-def renderizar_palco_3d(resultados: dict | None):
-    """Renderiza bobinas de aço em 3D (Three.js) no tema SomaAço."""
-    itens = []
-    cores_lotes = ["#3b82f6", "#38bdf8", "#818cf8", "#60a5fa", "#0ea5e9"]
-
-    if resultados:
-        for idx, lote in enumerate(resultados["lotes"]):
-            if lote["status"] == "✅" and lote["rolos"]:
-                cor = cores_lotes[idx % len(cores_lotes)]
-                for peso in lote["rolos"]:
-                    itens.append({"peso": peso, "cor": cor, "grupo": lote["id"]})
-        for peso in resultados.get("sobras", []):
-            itens.append({"peso": peso, "cor": "#f59e0b", "grupo": "SOBRA"})
-        legenda = "Visualização 3D da Carga Alocada"
-    else:
-        # Estado inicial decorativo (3 bobinas industriais)
-        itens = [
-            {"peso": 1200, "cor": "#3b82f6", "grupo": "AÇO"},
-            {"peso": 1600, "cor": "#60a5fa", "grupo": "AÇO"},
-            {"peso": 1000, "cor": "#1d4ed8", "grupo": "AÇO"},
-        ]
-        legenda = "Simulador 3D de Bobinas • Arraste para girar"
-
-    dados_json = json.dumps(itens[:24])  # Limite para manter 60 FPS fluidos
-
-    html_3d = f"""
-    <div style="position:relative; width:100%; height:250px; border-radius:12px; overflow:hidden;
-                border:1px solid #334155; background:#020617; box-shadow: inset 0 0 30px rgba(29,78,216,0.18);">
-        <canvas id="soma3d" style="width:100%; height:100%; display:block; cursor:grab;"></canvas>
-        <div style="position:absolute; top:10px; left:14px; font-family:sans-serif; font-size:11px;
-                    font-weight:700; letter-spacing:0.06em; color:#94a3b8; text-transform:uppercase;
-                    pointer-events:none; background:rgba(15,23,42,0.75); padding:4px 8px; border-radius:6px;
-                    border:1px solid #1e293b;">
-            {html.escape(legenda)}
-        </div>
-        <div style="position:absolute; bottom:8px; right:12px; font-family:sans-serif; font-size:10px;
-                    color:#64748b; pointer-events:none;">
-            Arraste: girar • Scroll: zoom
+# --- HEADER COM ÍCONE 3D DE BOBINA ---
+st.markdown(
+    """
+    <div class="brand-header">
+        <svg class="brand-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="steelOuter" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#93c5fd"/>
+                    <stop offset="45%" stop-color="#3b82f6"/>
+                    <stop offset="100%" stop-color="#1e3a8a"/>
+                </linearGradient>
+                <linearGradient id="steelInner" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#e2e8f0"/>
+                    <stop offset="50%" stop-color="#64748b"/>
+                    <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+            </defs>
+            <circle cx="32" cy="32" r="28" fill="url(#steelOuter)" stroke="#60a5fa" stroke-width="2"/>
+            <circle cx="32" cy="32" r="21" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+            <circle cx="32" cy="32" r="15" fill="none" stroke="rgba(15,23,42,0.55)" stroke-width="1.5"/>
+            <circle cx="32" cy="32" r="10" fill="#020617" stroke="url(#steelInner)" stroke-width="3"/>
+        </svg>
+        <div>
+            <h1 class="brand-title">SOMA AÇO</h1>
+            <p class="brand-subtitle">SISTEMA DE GESTÃO E CONFERÊNCIA DE CARGAS</p>
         </div>
     </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script>
-    (function() {{
-        if (typeof THREE === "undefined") return;
-        const canvas = document.getElementById("soma3d");
-        const w = canvas.clientWidth || 500;
-        const h = canvas.clientHeight || 250;
-
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color("#020617");
-
-        const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
-        camera.position.set(0, 3.2, 8.2);
-        camera.lookAt(0, 0.4, 0);
-
-        const renderer = new THREE.WebGLRenderer({{ canvas, antialias: true }});
-        renderer.setSize(w, h);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-
-        // Iluminação industrial
-        scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-        const keyLight = new THREE.DirectionalLight(0xe2e8f0, 1.3);
-        keyLight.position.set(5, 8, 6);
-        scene.add(keyLight);
-
-        const rimLight = new THREE.DirectionalLight(0x3b82f6, 1.4);
-        rimLight.position.set(-6, 3, -4);
-        scene.add(rimLight);
-
-        // Grade estilo CAD
-        const grid = new THREE.GridHelper(18, 18, 0x3b82f6, 0x1e293b);
-        grid.position.y = -0.05;
-        scene.add(grid);
-
-        // Grupo de bobinas
-        const group = new THREE.Group();
-        scene.add(group);
-
-        const itens = {dados_json};
-        const maxPeso = Math.max(...itens.map(i => i.peso), 1);
-
-        function criarBobina(raioExt, largura, corHex) {{
-            const shape = new THREE.Shape();
-            shape.absarc(0, 0, raioExt, 0, Math.PI * 2, false);
-            const furo = new THREE.Path();
-            furo.absarc(0, 0, raioExt * 0.36, 0, Math.PI * 2, true);
-            shape.holes.push(furo);
-
-            const geo = new THREE.ExtrudeGeometry(shape, {{
-                depth: largura,
-                bevelEnabled: true,
-                bevelSegments: 2,
-                steps: 1,
-                bevelSize: 0.03,
-                bevelThickness: 0.03,
-                curveSegments: 36
-            }});
-            geo.center();
-
-            const mat = new THREE.MeshStandardMaterial({{
-                color: new THREE.Color(corHex),
-                metalness: 0.82,
-                roughness: 0.24
-            }});
-            return new THREE.Mesh(geo, mat);
-        }}
-
-        const cols = Math.min(itens.length, 6);
-        const espacoX = 1.65;
-        const espacoZ = 1.55;
-
-        itens.forEach((item, idx) => {{
-            const escala = 0.45 + 0.35 * (item.peso / maxPeso);
-            const bobina = criarBobina(escala, 0.72, item.cor);
-            const col = idx % cols;
-            const row = Math.floor(idx / cols);
-            const totalRows = Math.ceil(itens.length / cols);
-
-            bobina.position.x = (col - (cols - 1) / 2) * espacoX;
-            bobina.position.z = (row - (totalRows - 1) / 2) * espacoZ;
-            bobina.position.y = escala;
-            group.add(bobina);
-        }});
-
-        // Controles de mouse/toque
-        let dragging = false;
-        let prevX = 0, prevY = 0;
-        let autoRotate = true;
-
-        canvas.addEventListener("pointerdown", (e) => {{
-            dragging = true;
-            autoRotate = false;
-            prevX = e.clientX;
-            prevY = e.clientY;
-            canvas.style.cursor = "grabbing";
-        }});
-        window.addEventListener("pointerup", () => {{
-            dragging = false;
-            canvas.style.cursor = "grab";
-        }});
-        window.addEventListener("pointermove", (e) => {{
-            if (!dragging) return;
-            group.rotation.y += (e.clientX - prevX) * 0.01;
-            group.rotation.x = Math.max(-0.5, Math.min(0.8, group.rotation.x + (e.clientY - prevY) * 0.008));
-            prevX = e.clientX;
-            prevY = e.clientY;
-        }});
-        canvas.addEventListener("wheel", (e) => {{
-            e.preventDefault();
-            camera.position.z = Math.max(4, Math.min(15, camera.position.z + e.deltaY * 0.005));
-        }}, {{ passive: false }});
-
-        function animate() {{
-            requestAnimationFrame(animate);
-            if (autoRotate) group.rotation.y += 0.004;
-            renderer.render(scene, camera);
-        }}
-        animate();
-    }})();
-    </script>
-    """
-    components.html(html_3d, height=265)
-
-
-# --- HEADER ---
-st.markdown(
-    '<h1 class="brand-title">SOMA AÇO</h1>'
-    '<p class="brand-subtitle">SISTEMA DE GESTÃO E CONFERÊNCIA DE CARGAS</p>',
+    """,
     unsafe_allow_html=True,
 )
 
@@ -386,6 +283,14 @@ with tab_painel:
         with st.container(border=True):
             st.markdown("<h4 style='color:#3b82f6; margin-top:0; font-size:0.9rem;'>PROCESSAR</h4>", unsafe_allow_html=True)
             pesos_input = st.text_area("PESOS DOS ROLOS RECEBIDOS", height=120, placeholder="Digite ou cole os pesos (ex: 1200, 850, 900)...")
+
+            # Prévia instantânea dos pesos digitados
+            if pesos_input.strip():
+                estoque_prev, dec_prev = extrair_pesos(pesos_input)
+                if dec_prev:
+                    st.caption(f"⚠️ Decimais detectados: {', '.join(dec_prev)}")
+                elif estoque_prev:
+                    st.caption(f"📦 {len(estoque_prev)} rolos lidos • Total: {sum(estoque_prev):,} kg".replace(",", "."))
 
             if st.button("▶ INICIAR CONFERÊNCIA"):
                 if not st.session_state.lista_lotes:
@@ -432,10 +337,36 @@ with tab_painel:
             st.rerun()
 
     with col_out:
-        # Palco 3D integrado à identidade visual
-        renderizar_palco_3d(st.session_state.resultados_atuais)
+        st.markdown("<h4 style='color:#94a3b8; font-size:0.9rem; margin-top:0;'>FILA / RESULTADOS</h4>", unsafe_allow_html=True)
 
-        st.markdown("<h4 style='color:#94a3b8; font-size:0.9rem;'>FILA / RESULTADOS:</h4>", unsafe_allow_html=True)
+        # KPIs rápidos da fila ou do último resultado
+        if st.session_state.lista_lotes:
+            total_meta_fila = sum(l["meta"] for l in st.session_state.lista_lotes)
+            st.markdown(
+                f"""
+                <div class="kpi-grid">
+                    <div class="kpi-card"><div class="kpi-label">Lotes na Fila</div><div class="kpi-value">{len(st.session_state.lista_lotes)}</div></div>
+                    <div class="kpi-card"><div class="kpi-label">Meta Total</div><div class="kpi-value">{total_meta_fila:,} kg</div></div>
+                    <div class="kpi-card"><div class="kpi-label">Status</div><div class="kpi-value" style="color:#60a5fa;">Aguardando</div></div>
+                </div>
+                """.replace(",", "."),
+                unsafe_allow_html=True,
+            )
+        elif st.session_state.resultados_atuais:
+            lotes_res = st.session_state.resultados_atuais["lotes"]
+            ok_count = sum(1 for r in lotes_res if r["status"] == "✅")
+            sobras_kg = sum(st.session_state.resultados_atuais["sobras"])
+            alocado_kg = sum(r["meta"] for r in lotes_res if r["status"] == "✅")
+            st.markdown(
+                f"""
+                <div class="kpi-grid">
+                    <div class="kpi-card"><div class="kpi-label">Lotes Fechados</div><div class="kpi-value">{ok_count}/{len(lotes_res)}</div></div>
+                    <div class="kpi-card"><div class="kpi-label">Peso Alocado</div><div class="kpi-value">{alocado_kg:,} kg</div></div>
+                    <div class="kpi-card"><div class="kpi-label">Sobras</div><div class="kpi-value" style="color:{'#f59e0b' if sobras_kg else '#34d399'};">{sobras_kg:,} kg</div></div>
+                </div>
+                """.replace(",", "."),
+                unsafe_allow_html=True,
+            )
 
         for idx, l in enumerate(st.session_state.lista_lotes):
             c_txt, c_del = st.columns([6, 1])
@@ -469,6 +400,11 @@ with tab_painel:
 
             if st.session_state.resultados_atuais["sobras"]:
                 st.warning(f"SOBRAS NÃO ALOCADAS: {st.session_state.resultados_atuais['sobras']}")
+        elif not st.session_state.lista_lotes:
+            st.markdown(
+                '<div class="empty-state">Adicione os lotes à esquerda e informe os pesos dos rolos para iniciar a conferência.</div>',
+                unsafe_allow_html=True,
+            )
 
 with tab_hist:
     if not st.session_state.historico_operacoes:
